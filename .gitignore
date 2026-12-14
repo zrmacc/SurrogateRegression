@@ -13,6 +13,9 @@
 README_cache/
 README.html
 
+# Local CRAN submission notes
+/cran-comments.md
+
 # Vignette build artifacts (built outputs live in inst/doc)
 vignettes/*.html
 vignettes/*.R
