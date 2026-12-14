@@ -4,7 +4,7 @@
 \alias{UpdateEM}
 \title{EM Update}
 \usage{
-UpdateEM(data_part, b0, a0, sigma0)
+UpdateEM(data_part, b0, a0, sigma0, loglik0 = NULL)
 }
 \arguments{
 \item{data_part}{List of partitioned data. See \code{\link{PartitionData}}.}
@@ -14,6 +14,8 @@ UpdateEM(data_part, b0, a0, sigma0)
 \item{a0}{Initial surrogate regression coefficient.}
 
 \item{sigma0}{Initial covariance matrix.}
+
+\item{loglik0}{Optional previous observed log likelihood.}
 }
 \value{
 List containing updated values for beta 'b', alpha 'a', 'sigma', the

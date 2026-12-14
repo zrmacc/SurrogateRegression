@@ -5,7 +5,7 @@
 #' Fit Bivariate Normal Regression Model via Least Squares
 #'
 #' Estimation procedure for bivariate normal regression models in which
-#' only the target outcome is subject to missingness.
+#' at most one outcome is subject to missingness after excluding empty rows.
 #'
 #' The model matrix is expected in numeric format. Include an intercept if
 #' required. Expand factors and interactions in advance.
@@ -20,47 +20,49 @@
 #'   residuals.
 FitBNLS <- function(t, s, X, sig = 0.05) {
   
-  # Partition subjects.
-  data_part <- PartitionData(t, s, X)
-  q <- data_part$Dims$q
+  part <- partition_data(t, s, X, NULL)
+  if (!use_ls(part)) stop("Least squares requires one complete outcome.")
+  fit_ls(part, sig)
+}
 
-  # Stage 1 regression.
-  fit_1 <- fitOLS(
-    y = data_part$Orig$s, 
-    X = data_part$Orig$X
-  )
-  alpha <- fit_1$Beta
-  ss_cov <- fit_1$V
-  rm(fit_1)
-
-  # Stage 2 regression.
-  Z0 <- cbind(data_part$Complete$s0, data_part$Complete$X0)
-  fit_2 <- fitOLS(y = data_part$Complete$t0, X = Z0)
-  zeta <- fit_2$Beta
-  tt_cov_inv <- fit_2$V
-  rm(fit_2)
-
-  # Recover original parameters.
-  delta <- zeta[1]
-  gamma <- zeta[2:(q + 1)]
-  beta <- delta * alpha + gamma
-  ts_cov <- delta * ss_cov
-  tt_cov <- tt_cov_inv + ss_cov * (delta)^2
-
-  # Final covariance.
-  sigma <- matrix(c(tt_cov, ts_cov, ts_cov, ss_cov), nrow = 2)
-  colnames(sigma) <- rownames(sigma) <- c("Target", "Surrogate")
-  
-  # -----------------------------------
-  
-  # Output.
-  out <- FormatOutput(
-    data_part = data_part,
-    method = "LS",
-    b = beta,
-    a = alpha,
-    sigma = sigma,
-    sig = sig
-  )
-  return(out)
+fit_ls <- function(data_part, sig, estimates_only = FALSE) {
+  check_pairs(data_part)
+  ip <- data_part$IPs
+  P <- data_part$Complete
+  # Regress the fully observed outcome on the common design, then the
+  # partially observed outcome on the design and the first outcome.
+  reverse <- data_part$Dims$n2 > 0
+  if (reverse) {
+    first <- P$t0
+    second <- P$s0
+    xy <- ip$X0tT0
+    xz <- ip$X0tS0
+    marginal <- ols_products(first, P$X0, ip$X0tX0 + ip$X2tX2, xy + ip$X2tT2,
+                             data_part$SMiss$t2, data_part$SMiss$X2)
+  } else {
+    first <- P$s0
+    second <- P$t0
+    xy <- ip$X0tS0
+    xz <- ip$X0tT0
+    marginal <- ols_products(first, P$X0, ip$X0tX0 + ip$Z1tZ1, xy + ip$Z1tS1,
+                             data_part$TMiss$s1, data_part$TMiss$Z1)
+  }
+  gram <- rbind(c(sum(first^2), xy), cbind(xy, ip$X0tX0))
+  conditional <- ols_products(second, cbind(first, P$X0), gram,
+                              rbind(sum(first * second), xz))
+  delta <- conditional$Beta[1]
+  full <- marginal$Beta
+  partial <- conditional$Beta[-1] + delta * full
+  v <- marginal$RSS / marginal$N
+  w <- conditional$RSS / conditional$N
+  sigma <- matrix(c(w + delta^2 * v, delta * v, delta * v, v), 2)
+  if (reverse) sigma <- sigma[2:1, 2:1]
+  beta <- if (reverse) full else partial
+  alpha <- if (reverse) partial else full
+  if (estimates_only) {
+    check_sigma(sigma, "fitted covariance")
+    return(list(b = beta, a = alpha, sigma = sigma))
+  }
+  FormatOutput(data_part, "LS", beta, alpha, sigma, sig,
+               list(converged = TRUE, reason = "closed form", iterations = 0L))
 }

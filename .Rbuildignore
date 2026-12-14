@@ -12,12 +12,15 @@
 ^README_cache$
 ^README\.html$
 ^Development$
-^\.Rcheck$
+^.*\.Rcheck$
 ^\.cache$
 ^src/.*\.o$
 ^src/.*\.so$
 ^src/.*\.dll$
 ^src/.*\.sl$
-^\\.git$
+^\.git$
 ^doc$
 ^Meta$
+^cran-comments\.md$
+^inst/documentation/Vignette\.pdf$
+^vignettes/SurrogateRegression\.(R|html)$

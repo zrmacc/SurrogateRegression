@@ -4,7 +4,7 @@
 \alias{FormatOutput}
 \title{Format Output}
 \usage{
-FormatOutput(data_part, method, b, a, sigma, sig)
+FormatOutput(data_part, method, b, a, sigma, sig, diagnostics)
 }
 \arguments{
 \item{data_part}{List of partitioned data. See \code{\link{PartitionData}}.}
@@ -18,6 +18,8 @@ FormatOutput(data_part, method, b, a, sigma, sig)
 \item{sigma}{Final target-surrogate covariance matrix.}
 
 \item{sig}{Significance level.}
+
+\item{diagnostics}{Fitting diagnostics.}
 }
 \value{
 Object of class 'bnr'.

@@ -11,7 +11,7 @@ WaldBNEM(
   Z,
   is_zero,
   init = NULL,
-  maxit = 100,
+  maxit = 1000,
   eps = 1e-08,
   report = FALSE
 )
@@ -28,12 +28,13 @@ WaldBNEM(
 \item{is_zero}{Logical vector, with as many entries as columns in the target model
 matrix, indicating which columns have coefficient zero under the null.}
 
-\item{init}{Optional list of initial parameters for fitting the null model,
-with one or more of the components: a0, b0, S0.}
+\item{init}{Optional list of initial parameters for fitting the full model,
+with one or more of the components: a0, b0, sigma0.}
 
 \item{maxit}{Maximum number of parameter updates.}
 
-\item{eps}{Minimum acceptable improvement in log likelihood.}
+\item{eps}{Absolute log likelihood tolerance. Convergence also requires
+a standardized step no larger than the smaller of 1e-5 and sqrt(eps).}
 
 \item{report}{Report model fitting progress? Default is FALSE.}
 }

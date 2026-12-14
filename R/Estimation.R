@@ -4,9 +4,9 @@
 
 #' Fit Bivariate Normal Regression Model
 #'
-#' Estimation procedure for bivariate normal regression models. The EM algorithm
-#' is applied if \code{s} contains missing values, or if \code{X} differs from
-#' \code{Z}. Otherwise, an accelerated least squares procedure is applied.
+#' With a common design and at least one complete outcome on informative
+#' rows, two least squares regressions give the maximum likelihood estimates.
+#' Otherwise the model is fit by ECME.
 #'
 #' The target and surrogate model matrices are expected in numeric format.
 #' Include an intercept if required. Expand factors and interactions in advance.
@@ -15,12 +15,19 @@
 #' @param s Surrogate outcome vector.
 #' @param X Target model matrix.
 #' @param Z Surrogate model matrix. Defaults to \code{X}.
-#' @param sig Significance level.
-#' @param ... Additional arguments accepted if fitting via EM. See
-#'   \code{\link{FitBNEM}}.
+#'
+#' @details Rows missing both outcomes are excluded from estimation and retained as
+#' missing in the residual matrix. At least one paired observation is required.
+#' Both fitting methods use maximum likelihood. Each least squares stage
+#' divides the residual sum of squares by the number of observations in
+#' that stage. Starting values and iteration controls apply only to EM.
+#' Fitting stops if the model is rank deficient or EM fails to converge.
+#'
+#' @param sig Significance level between zero and one.
+#' @inheritParams FitBNEM
 #' @return An object of class \code{bnr} with slots containing the estimated regression
 #'  coefficients, the target-surrogate covariance matrix, the information matrices
-#'  for regression parameters, and the residuals.
+#'  for regression parameters, residuals and convergence diagnostics.
 #' @export
 #' @examples
 #' \donttest{
@@ -68,28 +75,16 @@
 #'   Z = Z
 #' )
 #' }
-FitBNR <- function(t, s, X, Z = NULL, sig = 0.05, ...) {
-  
-  # Input checks.
-  if ((sum(is.na(X)) > 0) || (!is.null(Z) && sum(is.na(Z)) > 0)) {
-    stop("Missing values are not expected in the covariate matrices.")
+FitBNR <- function(t, s, X, Z = NULL, sig = 0.05,
+                   b0 = NULL, a0 = NULL, sigma0 = NULL,
+                   maxit = 1000, eps = 1e-6, report = TRUE) {
+  if (!finite_scalar(sig) || sig <= 0 || sig >= 1) {
+    stop("sig must lie strictly between zero and one.")
   }
-  
-  # Determine if s contains missing values, or if Z differs from X.
-  apply_em <- (sum(is.na(s)) > 0) | ((!is.null(Z)) & (!identical(X, Z)))
-  
-  # If so, apply EM algorithm.
-  if (apply_em) {
-
-    out <- FitBNEM(t = t, s = s, X = X, Z = Z, sig = sig, ...)
-
-  } else {
-    
-    # Otherwise, apply the least squares procedure.
-    out <- FitBNLS(t = t, s = s, X = X, sig = sig)
-
+  part <- partition_data(t, s, X, Z)
+  check_pairs(part)
+  if (use_ls(part)) {
+    return(fit_ls(part, sig))
   }
- 
-   # Output
-  return(out)
+  fit_em(part, sig, b0, a0, sigma0, maxit, eps, report)
 }

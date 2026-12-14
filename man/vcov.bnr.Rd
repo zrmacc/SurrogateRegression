@@ -14,7 +14,10 @@
 \item{type}{Select "Covariance","Outcome",or "Regression". Default is
 "Regression".}
 
-\item{inv}{Invert the covariance matrix? Default is FALSE.}
+\item{inv}{Invert the selected matrix? For historical compatibility,
+the default returns information for regression and covariance parameters.
+Set \code{inv = TRUE} for their estimated sampling covariance matrices.
+For \code{type = "Outcome"}, the default returns the residual covariance.}
 }
 \description{
 Returns either the estimated covariance matrix of the outcome, the

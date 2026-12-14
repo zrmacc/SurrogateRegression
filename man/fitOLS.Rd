@@ -14,9 +14,9 @@ fitOLS(y, X)
 \value{
 List containing the following:
 \item{Beta}{Regression coefficient.}
-\item{V}{Outcome variance.}
-\item{Ibb}{Information matrix for beta.}
-\item{Resid}{Outcome residuals.}
+\item{RSS}{Residual sum of squares.}
+\item{N}{Sample size.}
+\item{Rank}{Design rank.}
 }
 \description{
 Fits the standard OLS model.

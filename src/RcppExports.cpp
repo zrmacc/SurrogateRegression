@@ -37,6 +37,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// residualSums
+Rcpp::NumericVector residualSums(const arma::vec& y, const arma::mat& X, const arma::vec& b);
+RcppExport SEXP _SurrogateRegression_residualSums(SEXP ySEXP, SEXP XSEXP, SEXP bSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type b(bSEXP);
+    rcpp_result_gen = Rcpp::wrap(residualSums(y, X, b));
+    return rcpp_result_gen;
+END_RCPP
+}
 // matDet
 SEXP matDet(const arma::mat A, const bool logDet);
 RcppExport SEXP _SurrogateRegression_matDet(SEXP ASEXP, SEXP logDetSEXP) {
@@ -61,13 +74,13 @@ BEGIN_RCPP
 END_RCPP
 }
 // matIP
-SEXP matIP(const arma::mat A, const arma::mat B);
+SEXP matIP(const arma::mat& A, const arma::mat& B);
 RcppExport SEXP _SurrogateRegression_matIP(SEXP ASEXP, SEXP BSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat >::type A(ASEXP);
-    Rcpp::traits::input_parameter< const arma::mat >::type B(BSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type A(ASEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type B(BSEXP);
     rcpp_result_gen = Rcpp::wrap(matIP(A, B));
     return rcpp_result_gen;
 END_RCPP
@@ -132,10 +145,76 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cachedMoments
+SEXP cachedMoments(const arma::mat& paired, const arma::mat& sonly, const arma::mat& tonly, const arma::vec& db, const arma::vec& da);
+RcppExport SEXP _SurrogateRegression_cachedMoments(SEXP pairedSEXP, SEXP sonlySEXP, SEXP tonlySEXP, SEXP dbSEXP, SEXP daSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type paired(pairedSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type sonly(sonlySEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type tonly(tonlySEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type db(dbSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type da(daSEXP);
+    rcpp_result_gen = Rcpp::wrap(cachedMoments(paired, sonly, tonly, db, da));
+    return rcpp_result_gen;
+END_RCPP
+}
+// observedRows
+Rcpp::List observedRows(const Rcpp::NumericVector& t, const Rcpp::NumericVector& s);
+RcppExport SEXP _SurrogateRegression_observedRows(SEXP tSEXP, SEXP sSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type t(tSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type s(sSEXP);
+    rcpp_result_gen = Rcpp::wrap(observedRows(t, s));
+    return rcpp_result_gen;
+END_RCPP
+}
+// selectRows
+Rcpp::NumericMatrix selectRows(const Rcpp::NumericMatrix& X, const Rcpp::IntegerVector& rows);
+RcppExport SEXP _SurrogateRegression_selectRows(SEXP XSEXP, SEXP rowsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type rows(rowsSEXP);
+    rcpp_result_gen = Rcpp::wrap(selectRows(X, rows));
+    return rcpp_result_gen;
+END_RCPP
+}
+// finiteDesign
+bool finiteDesign(const arma::mat& X);
+RcppExport SEXP _SurrogateRegression_finiteDesign(SEXP XSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    rcpp_result_gen = Rcpp::wrap(finiteDesign(X));
+    return rcpp_result_gen;
+END_RCPP
+}
+// scanWald
+arma::mat scanWald(const arma::vec& target, const arma::vec& surrogate, const arma::mat& X, const arma::mat& G, int block_size);
+RcppExport SEXP _SurrogateRegression_scanWald(SEXP targetSEXP, SEXP surrogateSEXP, SEXP XSEXP, SEXP GSEXP, SEXP block_sizeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type target(targetSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type surrogate(surrogateSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type G(GSEXP);
+    Rcpp::traits::input_parameter< int >::type block_size(block_sizeSEXP);
+    rcpp_result_gen = Rcpp::wrap(scanWald(target, surrogate, X, G, block_size));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_SurrogateRegression_linearPredictors", (DL_FUNC) &_SurrogateRegression_linearPredictors, 4},
     {"_SurrogateRegression_fitOLS", (DL_FUNC) &_SurrogateRegression_fitOLS, 2},
+    {"_SurrogateRegression_residualSums", (DL_FUNC) &_SurrogateRegression_residualSums, 3},
     {"_SurrogateRegression_matDet", (DL_FUNC) &_SurrogateRegression_matDet, 2},
     {"_SurrogateRegression_matInv", (DL_FUNC) &_SurrogateRegression_matInv, 1},
     {"_SurrogateRegression_matIP", (DL_FUNC) &_SurrogateRegression_matIP, 2},
@@ -144,6 +223,11 @@ static const R_CallMethodDef CallEntries[] = {
     {"_SurrogateRegression_matQF", (DL_FUNC) &_SurrogateRegression_matQF, 2},
     {"_SurrogateRegression_SchurC", (DL_FUNC) &_SurrogateRegression_SchurC, 3},
     {"_SurrogateRegression_tr", (DL_FUNC) &_SurrogateRegression_tr, 1},
+    {"_SurrogateRegression_cachedMoments", (DL_FUNC) &_SurrogateRegression_cachedMoments, 5},
+    {"_SurrogateRegression_observedRows", (DL_FUNC) &_SurrogateRegression_observedRows, 2},
+    {"_SurrogateRegression_selectRows", (DL_FUNC) &_SurrogateRegression_selectRows, 2},
+    {"_SurrogateRegression_finiteDesign", (DL_FUNC) &_SurrogateRegression_finiteDesign, 1},
+    {"_SurrogateRegression_scanWald", (DL_FUNC) &_SurrogateRegression_scanWald, 5},
     {NULL, NULL, 0}
 };
 

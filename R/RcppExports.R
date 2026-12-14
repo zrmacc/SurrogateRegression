@@ -23,11 +23,15 @@ linearPredictors <- function(X, Z, b, a) {
 #'
 #' @return List containing the following:
 #' \item{Beta}{Regression coefficient.}
-#' \item{V}{Outcome variance.}
-#' \item{Ibb}{Information matrix for beta.}
-#' \item{Resid}{Outcome residuals.}
+#' \item{RSS}{Residual sum of squares.}
+#' \item{N}{Sample size.}
+#' \item{Rank}{Design rank.}
 fitOLS <- function(y, X) {
     .Call(`_SurrogateRegression_fitOLS`, y, X)
+}
+
+residualSums <- function(y, X, b) {
+    .Call(`_SurrogateRegression_residualSums`, y, X, b)
 }
 
 #' Matrix Determinant
@@ -43,8 +47,7 @@ matDet <- function(A, logDet = FALSE) {
 
 #' Matrix Inverse
 #'
-#' Calculates \eqn{A^{-1}}. Uses a direct solve for small matrices (3x3 or
-#' smaller) and pseudo-inverse otherwise.
+#' Calculates \eqn{A^{-1}}. Requires a positive definite matrix.
 #'
 #' @param A Numeric matrix.
 #' @return Numeric matrix.
@@ -116,5 +119,25 @@ SchurC <- function(Ibb, Iaa, Iba) {
 #' @return Scalar.
 tr <- function(A) {
     .Call(`_SurrogateRegression_tr`, A)
+}
+
+cachedMoments <- function(paired, sonly, tonly, db, da) {
+    .Call(`_SurrogateRegression_cachedMoments`, paired, sonly, tonly, db, da)
+}
+
+observedRows <- function(t, s) {
+    .Call(`_SurrogateRegression_observedRows`, t, s)
+}
+
+selectRows <- function(X, rows) {
+    .Call(`_SurrogateRegression_selectRows`, X, rows)
+}
+
+finiteDesign <- function(X) {
+    .Call(`_SurrogateRegression_finiteDesign`, X)
+}
+
+scanWald <- function(target, surrogate, X, G, block_size) {
+    .Call(`_SurrogateRegression_scanWald`, target, surrogate, X, G, block_size)
 }
 

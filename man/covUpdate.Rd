@@ -4,14 +4,10 @@
 \alias{CovUpdate}
 \title{Covariance Update}
 \usage{
-CovUpdate(data_part, b0, a0, b1, a1, sigma0)
+CovUpdate(data_part, b1, a1, sigma0)
 }
 \arguments{
 \item{data_part}{List of partitioned data. See \code{\link{PartitionData}}.}
-
-\item{b0}{Previous target regression coefficient.}
-
-\item{a0}{Previous surrogate regression coefficient.}
 
 \item{b1}{Current target regression coefficient.}
 

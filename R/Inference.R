@@ -8,7 +8,7 @@
 CheckInit <- function(init) {
  if (!is.null(init)) {
    if ((!is.list(init)) || 
-       is.null(names(init)) || 
+       is.null(names(init)) || anyDuplicated(names(init)) ||
        !all(names(init) %in% c("b0", "a0", "sigma0"))
       ) {
      stop("If initial parameters are provided, init should take the form of a list with one or more of these elements: a0, b0, sigma0.")
@@ -23,6 +23,9 @@ CheckInit <- function(init) {
 #' @param p Number of columns for the target model matrix.
 CheckTestSpec <- function(is_zero, p) {
   
+  if (!is.logical(is_zero) || !is.null(dim(is_zero)) || anyNA(is_zero)) {
+    stop("A logical vector without missing values is expected for is_zero.")
+  }
   # Degrees of freedom.
   df0 <- sum(is_zero)
   if (length(is_zero) != p) {
@@ -49,13 +52,16 @@ CheckTestSpec <- function(is_zero, p) {
 #' @param t Target outcome vector.
 #' @param s Surrogate outcome vector.
 #' @param X Target model matrix.
-#' @param Z Surrogate model matrix.
+#' @param Z Surrogate model matrix. Defaults to the full \code{X}.
 #' @param is_zero Logical vector, with as many entries as columns in the target
 #'   model matrix, indicating which columns have coefficient zero under the
 #'   null.
-#' @param test Either Score or Wald. Only Wald is available for LS.
-#' @param ... Additional arguments accepted if fitting via EM. See
-#'   \code{\link{FitBNEM}}.
+#' @param test Either Score or Wald. Score always fits the restricted model
+#'   by EM, retaining all surrogate covariates.
+#' @param init Optional named list of EM starting values containing one or
+#'   more of \code{b0}, \code{a0}, and \code{sigma0}. For Score, supply one
+#'   target coefficient per unrestricted column. For Wald, supply the full vector.
+#' @inheritParams FitBNEM
 #' @return A numeric vector containing the test statistic, the degrees of
 #'   freedom, and a p-value.
 #' @export
@@ -107,42 +113,19 @@ CheckTestSpec <- function(is_zero, p) {
 #' )
 #' }
 
-TestBNR <- function(
-  t, 
-  s, 
-  X, 
-  Z = NULL, 
-  is_zero, 
-  test = "Wald",
-  ...
-) {
-  
-  # Input checks.
-  if ((sum(is.na(X)) > 0) || (!is.null(Z) && sum(is.na(Z)) > 0)) {
-    stop("Missing values are not expected in the covariate matrices.")
-  }
-  if (!is.logical(is_zero)) {
-    stop("A logical vector is expected for is_zero.")
-  }
-  if (!(test %in% c("Score", "Wald"))) {
+TestBNR <- function(t, s, X, Z = NULL, is_zero, test = "Wald",
+                    init = NULL, maxit = 1000, eps = 1e-8, report = FALSE) {
+  if (length(test) != 1L || !is.character(test) || !(test %in% c("Score", "Wald"))) {
     stop("Please select either: Score or Wald.")
   }
-
-  # Determine if s contains missing values, or if Z differs from X.
-  apply_em <- (sum(is.na(s)) > 0) | ((!is.null(Z)) & (!identical(X, Z)))
-  
-  # If missingness occurs in s, apply EM algorithm.
-  if (apply_em) {
-    if (test == "Score") {
-      out <- ScoreBNEM(t = t, s = s, X = X, Z = Z, is_zero = is_zero, ...)
-    } else {
-      out <- WaldBNEM(t = t, s = s, X = X, Z = Z, is_zero = is_zero, ...)
-    }
-  } else {
-    
-    # Otherwise, apply the least squares procedure.
-    out <- WaldBNLS(t = t, s = s, X = X, is_zero = is_zero)
+  part <- partition_data(t, s, X, Z)
+  check_pairs(part)
+  CheckTestSpec(is_zero, part$Dims$q)
+  if (test == "Wald" && use_ls(part)) {
+    return(wald_estimates(part, fit_ls(part, 0.05, estimates_only = TRUE), is_zero))
   }
-  # Output
-  return(out)
+  if (test == "Score") {
+    return(score_test(part, is_zero, init, maxit, eps, report))
+  }
+  wald_em(part, is_zero, init, maxit, eps, report)
 }

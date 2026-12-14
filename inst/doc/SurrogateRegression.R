@@ -27,6 +27,7 @@ fit <- FitBNR(
   Z = Z
 )
 
+fit@Diagnostics
 show(fit)
 
 coef(fit)
@@ -38,7 +39,9 @@ head(residuals(fit, type = "Target"), 5)
 # Residual covariance of (target, surrogate)
 vcov(fit, type = "Outcome")
 # Information matrix for regression coefficients (inverse = asymptotic cov of coefs)
-info_reg <- vcov(fit, type = "Regression")
+info_reg <- InformationBNR(fit)
+# The historical default vcov(fit) also returns regression information.
+coef_cov <- vcov(fit, inv = TRUE)
 dim(info_reg)
 
 # Test that the first target coefficient (intercept) is zero

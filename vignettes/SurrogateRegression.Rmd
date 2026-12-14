@@ -21,7 +21,9 @@ library(SurrogateRegression)
 
 ## Introduction
 
-The **SurrogateRegression** package fits regression models when the target outcome is partially missing but a correlated surrogate outcome is available. Rather than treating the surrogate as a simple proxy, the package jointly models the target and surrogate in a bivariate normal regression framework. Missing values are handled directly in the likelihood: when only the target is missing, an accelerated least squares procedure is used; when both outcomes can be missing or design matrices differ, estimation uses an ECME algorithm. No assumptions are required about the relationship between target and surrogate beyond the bivariate model.
+SurrogateRegression fits a joint regression for a partially observed target and a correlated surrogate. The surrogate can be an imperfect prediction of the target. Model-based inference assumes independent subjects, linear conditional means, bivariate normal errors with constant covariance, and observation patterns independent of the outcomes given the covariates. For a learned surrogate, use separate training and inference samples.
+
+With a common design and at least one complete outcome on informative rows, two least squares regressions give the maximum likelihood estimates. The first stage fits the complete outcome. Otherwise the package uses ECME. Both procedures exclude rows missing both outcomes and require paired observations to estimate the residual covariance. Each least squares stage estimates its residual variance by dividing the residual sum of squares by the number of observations in that stage.
 
 This vignette walks through the main functions: simulating data (`rBNR`), fitting the model (`FitBNR`), inspecting results (e.g. `coef`, `vcov`, `residuals`), and testing hypotheses on the target coefficients (`TestBNR`).
 
@@ -49,7 +51,7 @@ The result is an `n` x 2 matrix with columns `"Target"` and `"Surrogate"`; `NA` 
 
 ## Fitting the model: `FitBNR`
 
-`FitBNR()` takes the target and surrogate outcome vectors and their design matrices. It chooses the fitting method automatically: accelerated least squares when the surrogate is complete and the design is the same for both outcomes, and ECME when there is surrogate missingness or different designs.
+`FitBNR()` takes the target and surrogate outcome vectors and their design matrices. It uses ECME for bilateral missingness or different designs. When only the surrogate is missing and the design is shared, the first stage fits the target. The results always list target coefficients first.
 
 ```{r FitBNR}
 fit <- FitBNR(
@@ -60,9 +62,10 @@ fit <- FitBNR(
 )
 ```
 
-The returned object is of class `bnr`. Use `show()` (or print the object) to see the regression and covariance tables:
+The returned object has class `bnr`. The fitter stops if the design is rank deficient or ECME fails to converge. For a successful fit, inspect the diagnostics and the regression and covariance tables.
 
 ```{r show}
+fit@Diagnostics
 show(fit)
 ```
 
@@ -88,13 +91,15 @@ head(residuals(fit, type = "Target"), 5)
 # Residual covariance of (target, surrogate)
 vcov(fit, type = "Outcome")
 # Information matrix for regression coefficients (inverse = asymptotic cov of coefs)
-info_reg <- vcov(fit, type = "Regression")
+info_reg <- InformationBNR(fit)
+# The historical default vcov(fit) also returns regression information.
+coef_cov <- vcov(fit, inv = TRUE)
 dim(info_reg)
 ```
 
 ## Hypothesis testing: `TestBNR`
 
-`TestBNR()` tests the null that a subset of the **target** regression coefficients is zero. You specify which coefficients are zero under the null with the logical vector `is_zero` (one entry per column of `X`), and choose `test = "Wald"` or `test = "Score"`. When fitting uses least squares, only the Wald test is available.
+`TestBNR()` tests the null that a subset of the **target** regression coefficients is zero. You specify which coefficients are zero under the null with the logical vector `is_zero` (one entry per column of `X`), and choose `test = "Wald"` or `test = "Score"`. Wald uses the full fit. Score fits the restricted model by ECME even when the full model admits a two-stage fit. Either way, the surrogate model retains the full design when `Z` is omitted.
 
 ```{r TestBNR}
 # Test that the first target coefficient (intercept) is zero
@@ -121,6 +126,8 @@ test_slope
 ```
 
 The function returns the test statistic, degrees of freedom, and p-value.
+
+Use `WaldBNR(fit, is_zero)` to test several hypotheses on the same fitted model without refitting. For many separate predictors with a complete surrogate, `ScanBNR(t, s, X, G)` tests each column of `G` individually alongside the same fixed covariates `X` in both regressions. Include an intercept in `X` if needed. Predictors must be finite. Group predictors with different missingness patterns by their observed rows and subset all inputs for each group.
 
 ## Partitioning by missingness: `PartitionData`
 

@@ -31,32 +31,44 @@ SEXP linearPredictors(
 //'
 //' @return List containing the following:
 //' \item{Beta}{Regression coefficient.}
-//' \item{V}{Outcome variance.}
-//' \item{Ibb}{Information matrix for beta.}
-//' \item{Resid}{Outcome residuals.}
+//' \item{RSS}{Residual sum of squares.}
+//' \item{N}{Sample size.}
+//' \item{Rank}{Design rank.}
 // [[Rcpp::export]]
 SEXP fitOLS(
   const arma::colvec y, 
   const arma::mat X
 ){
-  // Observations
-  const int n = y.size();
-  // Estimated parameters
-  const int p = X.n_cols;
-  // Information
-  const arma::mat A = X.t()*X;
-  // Estimate beta
-  const arma::vec b = arma::solve(A,X.t()*y,arma::solve_opts::likely_sympd);
-  // Calculate residuals
-  const arma::vec eps = (y-X*b);
-  // Scale
-  const double v = arma::as_scalar(eps.t()*eps/(n-p));
-  // Information
-  const arma::mat Ibb = A/v;
+  if (X.n_rows != y.n_elem || X.n_rows <= X.n_cols)
+    Rcpp::stop("OLS requires positive residual degrees of freedom.");
+
+  // Economical QR avoids squaring the condition number or forming an n x n Q.
+  arma::mat Q, R;
+  const arma::rowvec scale = sqrt(arma::sum(arma::square(X), 0));
+  if (arma::any(scale == 0) || !arma::qr_econ(Q, R, X.each_row() / scale) ||
+      arma::rcond(R) < std::sqrt(arma::datum::eps))
+    Rcpp::stop("OLS design is rank deficient or ill-conditioned.");
+  const arma::vec b = arma::solve(arma::trimatu(R), Q.t()*y,
+                                  arma::solve_opts::no_approx) / scale.t();
+  const arma::vec residual = y - X*b;
+  const double rss = arma::dot(residual, residual);
+  if (!std::isfinite(rss) || rss <= arma::datum::eps * arma::datum::eps * arma::dot(y,y) * 100)
+    Rcpp::stop("OLS requires positive residual variance.");
   return Rcpp::List::create(
-    Rcpp::Named("Beta")=b,
-    Rcpp::Named("V")=v,
-    Rcpp::Named("Ibb")=Ibb,
-    Rcpp::Named("Resid")=eps
+    Rcpp::Named("Beta") = b,
+    Rcpp::Named("RSS") = rss,
+    Rcpp::Named("N") = X.n_rows,
+    Rcpp::Named("Rank") = X.n_cols
   );
+}
+
+// Compute RSS directly without constructing fitted values and squared
+// residuals in R. The second sum is used to detect nearly perfect fits.
+// [[Rcpp::export]]
+Rcpp::NumericVector residualSums(const arma::vec& y, const arma::mat& X,
+                                 const arma::vec& b) {
+  if (X.n_rows != y.n_elem || X.n_cols != b.n_elem)
+    Rcpp::stop("Incompatible dimensions in residual calculation.");
+  const arma::vec e = y - X * b;
+  return Rcpp::NumericVector::create(dot(e,e), dot(y,y));
 }

@@ -4,7 +4,18 @@
 \alias{TestBNR}
 \title{Test Bivariate Normal Regression Model.}
 \usage{
-TestBNR(t, s, X, Z = NULL, is_zero, test = "Wald", ...)
+TestBNR(
+  t,
+  s,
+  X,
+  Z = NULL,
+  is_zero,
+  test = "Wald",
+  init = NULL,
+  maxit = 1000,
+  eps = 1e-08,
+  report = FALSE
+)
 }
 \arguments{
 \item{t}{Target outcome vector.}
@@ -13,16 +24,25 @@ TestBNR(t, s, X, Z = NULL, is_zero, test = "Wald", ...)
 
 \item{X}{Target model matrix.}
 
-\item{Z}{Surrogate model matrix.}
+\item{Z}{Surrogate model matrix. Defaults to the full \code{X}.}
 
 \item{is_zero}{Logical vector, with as many entries as columns in the target
 model matrix, indicating which columns have coefficient zero under the
 null.}
 
-\item{test}{Either Score or Wald. Only Wald is available for LS.}
+\item{test}{Either Score or Wald. Score always fits the restricted model
+by EM, retaining all surrogate covariates.}
 
-\item{...}{Additional arguments accepted if fitting via EM. See
-\code{\link{FitBNEM}}.}
+\item{init}{Optional named list of EM starting values containing one or
+more of \code{b0}, \code{a0}, and \code{sigma0}. For Score, supply one
+target coefficient per unrestricted column. For Wald, supply the full vector.}
+
+\item{maxit}{Maximum number of parameter updates.}
+
+\item{eps}{Absolute log likelihood tolerance. Convergence also requires
+a standardized step no larger than the smaller of 1e-5 and sqrt(eps).}
+
+\item{report}{Report fitting progress?}
 }
 \value{
 A numeric vector containing the test statistic, the degrees of

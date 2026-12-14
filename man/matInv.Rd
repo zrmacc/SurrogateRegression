@@ -13,6 +13,5 @@ matInv(A)
 Numeric matrix.
 }
 \description{
-Calculates \eqn{A^{-1}}. Uses a direct solve for small matrices (3x3 or
-smaller) and pseudo-inverse otherwise.
+Calculates \eqn{A^{-1}}. Requires a positive definite matrix.
 }

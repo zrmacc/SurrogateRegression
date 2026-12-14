@@ -19,7 +19,8 @@ PartitionData(t, s, X, Z = NULL)
 List containing these components:
 \itemize{
   \item `Orig` original data.
-  \item `Dims` dimensions and names.
+  \item `Dims` dimensions and names. The count n excludes rows missing both
+  outcomes. The count n_total includes all input rows.
   \item `Complete`, data for complete cases.
   \item `TMiss`, data for subjects with target missingness.
   \item `SMiss`, data for subjects with surrogate missingness.

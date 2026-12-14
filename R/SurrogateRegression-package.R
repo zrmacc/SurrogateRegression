@@ -15,20 +15,25 @@ NULL
 #'
 #' This package performs estimation and inference on a partially missing target
 #' outcome while borrowing information from a correlated surrogate outcome.
-#' Rather than regarding the surrogate outcome as a proxy for the target
-#' outcome, this package jointly models the target and surrogate outcomes within
-#' a bivariate regression framework. Unobserved values of either outcome are
-#' treated as missing data. In contrast to imputation-based inference, no
-#' assumptions are required regarding the relationship between the target and
-#' surrogate outcomes. However, in order for surrogate inference to improve
-#' power, the target and surrogate outcomes must be correlated, and the target
-#' outcome must be partially missing. The primary estimation function is
-#' \code{\link{FitBNR}}. In the case of bilateral missingness, i.e. missingness
-#' in both the target and surrogate outcomes, estimation is performed via an
-#' expectation conditional maximization (ECME) algorithm. In the case of
-#' unilateral target missingness, estimation is performed using an accelerated
-#' least squares procedure. Inference on regression parameters for the target
-#' outcome is performed using \code{\link{TestBNR}}.
+#' The joint regression assumes independent subjects, linear conditional
+#' means and bivariate normal errors with a common covariance matrix.
+#' The surrogate can be an imperfect prediction. Model-based inference
+#' assumes that observation patterns are independent of the outcomes
+#' conditional on the covariates. Estimating residual correlation requires
+#' paired observations. See \code{\link{FitBNR}} for fitting options and
+#' \code{\link{TestBNR}} for Wald and score tests on the target coefficients.
+#' Use \code{\link{WaldBNR}} to reuse a fit or \code{\link{ScanBNR}} to
+#' test many predictors with the same fixed covariates and a complete surrogate.
+#'
+#' @references
+#' McCaw ZR, Gaynor SM, Sun R, Lin X (2023).
+#' Leveraging a surrogate outcome to improve inference on a partially missing
+#' target outcome. \emph{Biometrics}. \doi{10.1111/biom.13629}
+#'
+#' McCaw ZR, Gao J, Lin X, Gronsbell J (2024).
+#' Synthetic surrogates improve power for genome-wide association studies of
+#' partially missing phenotypes in population biobanks.
+#' \emph{Nature Genetics}. \doi{10.1038/s41588-024-01793-9}
 #'
 #' @author Zachary R. McCaw
 #' @keywords internal

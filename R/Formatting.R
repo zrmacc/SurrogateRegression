@@ -15,7 +15,7 @@ RegTab <- function(point, info, sig = 0.05) {
   se <- sqrt(diag(matInv(info)))
   
   # Critical value.
-  z <- stats::qnorm(p = 1 - (sig / 2))
+  z <- stats::qnorm(sig / 2, lower.tail = FALSE)
   
   # CIs.
   lower <- point - z * se
@@ -51,7 +51,7 @@ RegTab <- function(point, info, sig = 0.05) {
 CovTab <- function(point, info, sig = 0.05) {
   
   # Critical value.
-  z <- stats::qnorm(p = 1 - (sig / 2))
+  z <- stats::qnorm(sig / 2, lower.tail = FALSE)
   
   # Inverse information.
   infoi <- matInv(info)
@@ -59,25 +59,15 @@ CovTab <- function(point, info, sig = 0.05) {
   # Standard errors
   se <- sqrt(diag(infoi))
   
-  # Form CI for target-surrogate covariance on linear scale,
-  # since this parameter is two-sided.
-  lower2 <- point[2] - se[2]
-  upper2 <- point[2] + se[2]
+  # Transform the marginal standard errors after inverting the full
+  # information, retaining uncertainty in the nuisance covariance.
+  lower <- point - z * se
+  upper <- point + z * se
+  j <- c(1, 3)
+  log_se <- se[j] / point[j]
+  lower[j] <- point[j] * exp(-z * log_se)
+  upper[j] <- point[j] * exp(z * log_se)
 
-  # Log-scale standard errors for target-target and surrogate-surrogate
-  # covariance, since these parameters are strictly positive.
-  J <- diag(point[c(1, 3)])
-  log.point <- log(point[c(1, 3)])
-  log.info <- matQF(X = J, A = info[c(1, 3), c(1, 3)])
-  log.infoi <- matInv(log.info)
-  log.se <- sqrt(diag(log.infoi))
-
-  # CI for variances on log scale.
-  lower13 <- exp(log.point - z * log.se)
-  upper13 <- exp(log.point + z * log.se)
-  lower <- c(lower13[1], lower2, lower13[2])
-  upper <- c(upper13[1], upper2, upper13[2])
-  
   # Output
   out <- data.frame(
     "Covariance" = names(point), 
@@ -102,6 +92,7 @@ CovTab <- function(point, info, sig = 0.05) {
 #' @param a Final surrogate regression parameter.
 #' @param sigma Final target-surrogate covariance matrix.
 #' @param sig Significance level.
+#' @param diagnostics Fitting diagnostics.
 #' @return Object of class 'bnr'.
 FormatOutput <- function(
   data_part,
@@ -109,9 +100,11 @@ FormatOutput <- function(
   b,
   a,
   sigma,
-  sig
+  sig,
+  diagnostics
 ) { 
   
+  check_sigma(sigma, "fitted covariance")
   # Format sigma.
   colnames(sigma) <- rownames(sigma) <- c("Target", "Surrogate")
 
@@ -151,8 +144,8 @@ FormatOutput <- function(
   
   # Residuals
   resid_mat <- cbind(
-    data_part$Orig$t - MMP(data_part$Orig$X, matrix(b, ncol = 1)), 
-    data_part$Orig$s - MMP(data_part$Orig$Z, matrix(a, ncol = 1))
+    data_part$Orig$t - data_part$Orig$X %*% b,
+    data_part$Orig$s - data_part$Orig$Z %*% a
   )
   colnames(resid_mat) <- c("Target", "Surrogate")
   rownames(resid_mat) <- seq_len(nrow(resid_mat))
@@ -164,6 +157,7 @@ FormatOutput <- function(
     Covariance.info = cov_info,
     Covariance.tab = cov_tab,
     Method = method,
+    Diagnostics = diagnostics,
     Regression.info = reg_info,
     Regression.tab = reg_tab,
     Residuals = resid_mat

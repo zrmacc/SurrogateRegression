@@ -49,6 +49,13 @@ rBNR <- function(
   include_residuals = TRUE
 ) {
   
+  for (rate in list(t_miss, s_miss)) {
+    if (!finite_scalar(rate) || rate < 0 || rate > 1) {
+      stop("t_miss and s_miss must each be probabilities in [0, 1].")
+    }
+  }
+  if (!is.logical(include_residuals) || length(include_residuals) != 1L ||
+      is.na(include_residuals)) stop("include_residuals must be TRUE or FALSE.")
   # Check missingness.
   if (t_miss + s_miss > 1) {
     stop("To ensure at least 1 outcome is always observed, the sum of
@@ -59,16 +66,13 @@ rBNR <- function(
   if (is.null(sigma)) {
     sigma <- diag(2)
   }
-  if (!is.matrix(sigma)) {
-    stop("Covariance matrix required for sigma.")
-  }
-  
-  # Ensure all structures are matrices.
-  if (!is.matrix(X)) {X <- as.matrix(X)}
-  if (!is.matrix(Z)) {Z <- as.matrix(Z)}
-  b <- as.matrix(b, ncol = 1)
-  a <- as.matrix(a, ncol = 1)
- 
+  check_sigma(sigma)
+  X <- design_matrix(X, "X")
+  Z <- design_matrix(Z, "Z")
+  if (nrow(X) != nrow(Z)) stop("X and Z must have the same number of rows.")
+  b <- matrix(coefficient_vector(b, ncol(X), "b"), ncol = 1)
+  a <- matrix(coefficient_vector(a, ncol(Z), "a"), ncol = 1)
+
   # Observations.
   n <- nrow(X)
 
@@ -77,11 +81,6 @@ rBNR <- function(
 
   # Residuals.
   if (include_residuals) {
-    eig <- eigen(sigma, only.values = TRUE)$values
-    if (min(eig) <= 0) {
-      stop("Covariance matrix is not positive definite.")
-    }
-
     et <- stats::rnorm(
       n = n,
       mean = 0,
@@ -105,7 +104,7 @@ rBNR <- function(
   # Target missingness.
   nt_miss <- floor(t_miss * n)
   if (nt_miss > 0) {
-    draw <- sort(sample(x = n, size = nt_miss, replace = FALSE))
+    draw <- sample.int(n, nt_miss)
     y[draw, 1] <- NA
   }
   
@@ -115,7 +114,7 @@ rBNR <- function(
     
     # Remove subjects with missing target outcome as candidates.
     candidates <- seq_len(n)[!is.na(y[, 1])]
-    draw <- sort(sample(x = candidates, size = ns_miss, replace = FALSE))
+    draw <- candidates[sample.int(length(candidates), ns_miss)]
     y[draw, 2] <- NA
   }
 

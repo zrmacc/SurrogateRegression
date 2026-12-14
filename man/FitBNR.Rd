@@ -4,7 +4,19 @@
 \alias{FitBNR}
 \title{Fit Bivariate Normal Regression Model}
 \usage{
-FitBNR(t, s, X, Z = NULL, sig = 0.05, ...)
+FitBNR(
+  t,
+  s,
+  X,
+  Z = NULL,
+  sig = 0.05,
+  b0 = NULL,
+  a0 = NULL,
+  sigma0 = NULL,
+  maxit = 1000,
+  eps = 1e-06,
+  report = TRUE
+)
 }
 \arguments{
 \item{t}{Target outcome vector.}
@@ -15,24 +27,41 @@ FitBNR(t, s, X, Z = NULL, sig = 0.05, ...)
 
 \item{Z}{Surrogate model matrix. Defaults to \code{X}.}
 
-\item{sig}{Significance level.}
+\item{sig}{Significance level between zero and one.}
 
-\item{...}{Additional arguments accepted if fitting via EM. See
-\code{\link{FitBNEM}}.}
+\item{b0}{Initial target regression coefficient.}
+
+\item{a0}{Initial surrogate regression coefficient.}
+
+\item{sigma0}{Initial covariance matrix.}
+
+\item{maxit}{Maximum number of parameter updates.}
+
+\item{eps}{Absolute log likelihood tolerance. Convergence also requires
+a standardized step no larger than the smaller of 1e-5 and sqrt(eps).}
+
+\item{report}{Report fitting progress?}
 }
 \value{
 An object of class \code{bnr} with slots containing the estimated regression
  coefficients, the target-surrogate covariance matrix, the information matrices
- for regression parameters, and the residuals.
+ for regression parameters, residuals and convergence diagnostics.
 }
 \description{
-Estimation procedure for bivariate normal regression models. The EM algorithm
-is applied if \code{s} contains missing values, or if \code{X} differs from
-\code{Z}. Otherwise, an accelerated least squares procedure is applied.
+With a common design and at least one complete outcome on informative
+rows, two least squares regressions give the maximum likelihood estimates.
+Otherwise the model is fit by ECME.
 }
 \details{
 The target and surrogate model matrices are expected in numeric format.
 Include an intercept if required. Expand factors and interactions in advance.
+
+Rows missing both outcomes are excluded from estimation and retained as
+missing in the residual matrix. At least one paired observation is required.
+Both fitting methods use maximum likelihood. Each least squares stage
+divides the residual sum of squares by the number of observations in
+that stage. Starting values and iteration controls apply only to EM.
+Fitting stops if the model is rank deficient or EM fails to converge.
 }
 \examples{
 \donttest{

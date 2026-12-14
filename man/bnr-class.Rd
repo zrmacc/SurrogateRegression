@@ -18,6 +18,10 @@ Bivariate Regression Model
 
 \item{\code{Method}}{Method used for estimation.}
 
+\item{\code{Diagnostics}}{Convergence status, reason and iteration count. For EM,
+includes the observed log likelihood up to a constant,
+its final increment and the standardized step size.}
+
 \item{\code{Regression.info}}{Information for regression coefficients.}
 
 \item{\code{Regression.tab}}{Table of regression coefficients.}

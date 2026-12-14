@@ -22,19 +22,23 @@ SEXP matDet(const arma::mat A, const bool logDet=false){
 
 //' Matrix Inverse
 //'
-//' Calculates \eqn{A^{-1}}. Uses a direct solve for small matrices (3x3 or
-//' smaller) and pseudo-inverse otherwise.
+//' Calculates \eqn{A^{-1}}. Requires a positive definite matrix.
 //'
 //' @param A Numeric matrix.
 //' @return Numeric matrix.
 // [[Rcpp::export]]
 SEXP matInv(const arma::mat A){
+  if (!A.is_square() || !A.is_finite() || arma::any(A.diag() <= 0))
+    Rcpp::stop("Expected a finite positive definite matrix.");
+  const arma::vec scale = 1.0 / arma::sqrt(A.diag());
+  arma::mat B = A;
+  B.each_col() %= scale;
+  B.each_row() %= scale.t();
   arma::mat Ai;
-  if (A.n_rows <= 3 && A.n_cols <= 3) {
-    Ai = arma::inv(A);
-  } else {
-    Ai = arma::pinv(A);
-  }
+  if (!arma::inv_sympd(Ai, B) || arma::rcond(B) <= arma::datum::eps * B.n_rows)
+    Rcpp::stop("Matrix is rank deficient or not positive definite.");
+  Ai.each_col() %= scale;
+  Ai.each_row() %= scale.t();
   return Rcpp::wrap(Ai);
 }
 
@@ -46,7 +50,7 @@ SEXP matInv(const arma::mat A){
 //' @param B Numeric matrix.
 //' @return Numeric matrix.
 // [[Rcpp::export]]
-SEXP matIP(const arma::mat A, const arma::mat B){
+SEXP matIP(const arma::mat& A, const arma::mat& B){
   const arma::mat AtB = A.t()*B;
   return Rcpp::wrap(AtB);
 }
@@ -101,7 +105,7 @@ SEXP matQF(const arma::mat X, const arma::mat A){
 // [[Rcpp::export]]
 SEXP SchurC(const arma::mat Ibb, const arma::mat Iaa,
             const arma::mat Iba){
-  const arma::mat Ibba = Ibb-Iba*arma::solve(Iaa,Iba.t(),arma::solve_opts::likely_sympd);
+  const arma::mat Ibba = Ibb-Iba*arma::solve(Iaa,Iba.t(),arma::solve_opts::likely_sympd + arma::solve_opts::no_approx);
   return Rcpp::wrap(Ibba);
 }
 

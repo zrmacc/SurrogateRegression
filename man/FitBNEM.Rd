@@ -13,7 +13,7 @@ FitBNEM(
   b0 = NULL,
   a0 = NULL,
   sigma0 = NULL,
-  maxit = 100,
+  maxit = 1000,
   eps = 1e-06,
   report = TRUE
 )
@@ -37,7 +37,8 @@ FitBNEM(
 
 \item{maxit}{Maximum number of parameter updates.}
 
-\item{eps}{Minimum acceptable improvement in log likelihood.}
+\item{eps}{Absolute log likelihood tolerance. Convergence also requires
+a standardized step no larger than the smaller of 1e-5 and sqrt(eps).}
 
 \item{report}{Report fitting progress?}
 }

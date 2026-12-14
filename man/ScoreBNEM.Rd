@@ -11,7 +11,7 @@ ScoreBNEM(
   Z,
   is_zero,
   init = NULL,
-  maxit = 100,
+  maxit = 1000,
   eps = 1e-08,
   report = FALSE
 )
@@ -32,7 +32,8 @@ matrix, indicating which columns have coefficient zero under the null.}
 
 \item{maxit}{Maximum number of parameter updates.}
 
-\item{eps}{Minimum acceptable improvement in log likelihood.}
+\item{eps}{Absolute log likelihood tolerance. Convergence also requires
+a standardized step no larger than the smaller of 1e-5 and sqrt(eps).}
 
 \item{report}{Report model fitting progress? Default is FALSE.}
 }

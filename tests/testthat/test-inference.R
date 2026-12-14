@@ -75,4 +75,27 @@ test_that("TestBNR input validation.", {
     TestBNR(t = data[, 1], s = data[, 2], X = X, Z = Z, is_zero = TRUE, test = "Wald"),
     "one entry per column"
   )
+  # is_zero all TRUE: at least one coefficient must be non-zero under null
+  expect_error(
+    TestBNR(t = data[, 1], s = data[, 2], X = X, Z = Z, is_zero = c(TRUE, TRUE), test = "Wald"),
+    "At least 1 entry of is_zero should be FALSE"
+  )
+  # is_zero all FALSE: at least one must be zero under null
+  expect_error(
+    TestBNR(t = data[, 1], s = data[, 2], X = X, Z = Z, is_zero = c(FALSE, FALSE), test = "Wald"),
+    "At least 1 entry of is_zero should be TRUE"
+  )
+})
+
+test_that("TestBNR init validation (EM path).", {
+  withr::local_seed(102)
+  n <- 80
+  X <- cbind(1, stats::rnorm(n))
+  Z <- cbind(1, stats::rnorm(n))
+  data <- rBNR(X = X, Z = Z, b = c(1, 0), a = c(-1, 0), t_miss = 0.1, s_miss = 0.1)
+  # init with invalid component names
+  expect_error(
+    TestBNR(t = data[, 1], s = data[, 2], X = X, Z = Z, is_zero = c(TRUE, FALSE), test = "Wald", init = list(bad = 1)),
+    "a0, b0, sigma0"
+  )
 })

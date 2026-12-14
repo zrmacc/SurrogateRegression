@@ -12,7 +12,7 @@
 
 <meta name="author" content="Zachary McCaw" />
 
-<meta name="date" content="2026-02-26" />
+<meta name="date" content="2026-12-13" />
 
 <title>Surrogate Outcome Regression Analysis</title>
 
@@ -341,22 +341,26 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 <h1 class="title toc-ignore">Surrogate Outcome Regression Analysis</h1>
 <h4 class="author">Zachary McCaw</h4>
-<h4 class="date">2026-02-26</h4>
+<h4 class="date">2026-12-13</h4>
 
 
 
 <div id="introduction" class="section level2">
 <h2>Introduction</h2>
-<p>The <strong>SurrogateRegression</strong> package fits regression
-models when the target outcome is partially missing but a correlated
-surrogate outcome is available. Rather than treating the surrogate as a
-simple proxy, the package jointly models the target and surrogate in a
-bivariate normal regression framework. Missing values are handled
-directly in the likelihood: when only the target is missing, an
-accelerated least squares procedure is used; when both outcomes can be
-missing or design matrices differ, estimation uses an ECME algorithm. No
-assumptions are required about the relationship between target and
-surrogate beyond the bivariate model.</p>
+<p>SurrogateRegression fits a joint regression for a partially observed
+target and a correlated surrogate. The surrogate can be an imperfect
+prediction of the target. Model-based inference assumes independent
+subjects, linear conditional means, bivariate normal errors with
+constant covariance, and observation patterns independent of the
+outcomes given the covariates. For a learned surrogate, use separate
+training and inference samples.</p>
+<p>With a common design and at least one complete outcome on informative
+rows, two least squares regressions give the maximum likelihood
+estimates. The first stage fits the complete outcome. Otherwise the
+package uses ECME. Both procedures exclude rows missing both outcomes
+and require paired observations to estimate the residual covariance.
+Each least squares stage estimates its residual variance by dividing the
+residual sum of squares by the number of observations in that stage.</p>
 <p>This vignette walks through the main functions: simulating data
 (<code>rBNR</code>), fitting the model (<code>FitBNR</code>), inspecting
 results (e.g. <code>coef</code>, <code>vcov</code>,
@@ -403,36 +407,57 @@ each subject (<code>t_miss + s_miss</code> must be ≤ 1).</p>
 <div id="fitting-the-model-fitbnr" class="section level2">
 <h2>Fitting the model: <code>FitBNR</code></h2>
 <p><code>FitBNR()</code> takes the target and surrogate outcome vectors
-and their design matrices. It chooses the fitting method automatically:
-accelerated least squares when the surrogate is complete and the design
-is the same for both outcomes, and ECME when there is surrogate
-missingness or different designs.</p>
+and their design matrices. It uses ECME for bilateral missingness or
+different designs. When only the surrogate is missing and the design is
+shared, the first stage fits the target. The results always list target
+coefficients first.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">FitBNR</span>(</span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>  <span class="at">t =</span> Y[, <span class="st">&quot;Target&quot;</span>],</span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  <span class="at">s =</span> Y[, <span class="st">&quot;Surrogate&quot;</span>],</span>
 <span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  <span class="at">X =</span> X,</span>
 <span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>  <span class="at">Z =</span> Z</span>
 <span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>)</span>
-<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a><span class="co">#&gt; Objective increment:  0.352 </span></span>
-<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a><span class="co">#&gt; Objective increment:  0.0141 </span></span>
-<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="co">#&gt; Objective increment:  0.000563 </span></span>
-<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#&gt; Objective increment:  2.25e-05 </span></span>
-<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="co">#&gt; Objective increment:  9.01e-07 </span></span>
-<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a><span class="co">#&gt; 4 update(s) performed before tolerance limit.</span></span></code></pre></div>
-<p>The returned object is of class <code>bnr</code>. Use
-<code>show()</code> (or print the object) to see the regression and
-covariance tables:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="fu">show</span>(fit)</span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co">#&gt;     Outcome Coefficient  Point     SE      L      U         p</span></span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#&gt; 1    Target          x1  1.010 0.0408  0.931  1.090 2.43e-135</span></span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#&gt; 2    Target          x2  0.986 0.0407  0.906  1.070 2.13e-129</span></span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; 3 Surrogate          z1 -1.020 0.0371 -1.090 -0.945 1.23e-165</span></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt; 4 Surrogate          z2 -0.959 0.0372 -1.030 -0.886 1.15e-146</span></span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a><span class="co">#&gt; Objective increment: 0.352 </span></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a><span class="co">#&gt; Objective increment: 0.0141 </span></span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="co">#&gt; Objective increment: 0.000563 </span></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#&gt; Objective increment: 2.25e-05 </span></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="co">#&gt; Objective increment: 9.01e-07 </span></span>
+<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a><span class="co">#&gt; Objective increment: 3.61e-08 </span></span>
+<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a><span class="co">#&gt; Objective increment: 1.44e-09 </span></span>
+<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a><span class="co">#&gt; Converged after 7 updates.</span></span></code></pre></div>
+<p>The returned object has class <code>bnr</code>. The fitter stops if
+the design is rank deficient or ECME fails to converge. For a successful
+fit, inspect the diagnostics and the regression and covariance
+tables.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>fit<span class="sc">@</span>Diagnostics</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co">#&gt; $converged</span></span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#&gt; [1] TRUE</span></span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; $reason</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt; [1] &quot;tolerance&quot;</span></span>
 <span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#&gt;         Covariance  Point     SE        L      U</span></span>
-<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co">#&gt; 1           Target 1.0700 0.0597  0.95700 1.1900</span></span>
-<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="co">#&gt; 2 Target-Surrogate 0.0347 0.0435 -0.00881 0.0781</span></span>
-<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a><span class="co">#&gt; 3        Surrogate 0.9910 0.0522  0.89400 1.1000</span></span></code></pre></div>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#&gt; $iterations</span></span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co">#&gt; [1] 7</span></span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a><span class="co">#&gt; $loglik</span></span>
+<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a><span class="co">#&gt; [1] -697.3176</span></span>
+<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a><span class="co">#&gt; $delta</span></span>
+<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co">#&gt; [1] 1.444164e-09</span></span>
+<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="co">#&gt; $step</span></span>
+<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="co">#&gt; [1] 2.451015e-06</span></span>
+<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a><span class="fu">show</span>(fit)</span>
+<span id="cb3-20"><a href="#cb3-20" tabindex="-1"></a><span class="co">#&gt;     Outcome Coefficient  Point     SE      L      U         p</span></span>
+<span id="cb3-21"><a href="#cb3-21" tabindex="-1"></a><span class="co">#&gt; 1    Target          x1  1.010 0.0408  0.931  1.090 2.42e-135</span></span>
+<span id="cb3-22"><a href="#cb3-22" tabindex="-1"></a><span class="co">#&gt; 2    Target          x2  0.986 0.0407  0.906  1.070 2.12e-129</span></span>
+<span id="cb3-23"><a href="#cb3-23" tabindex="-1"></a><span class="co">#&gt; 3 Surrogate          z1 -1.020 0.0371 -1.090 -0.945 1.23e-165</span></span>
+<span id="cb3-24"><a href="#cb3-24" tabindex="-1"></a><span class="co">#&gt; 4 Surrogate          z2 -0.959 0.0372 -1.030 -0.886 1.15e-146</span></span>
+<span id="cb3-25"><a href="#cb3-25" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb3-26"><a href="#cb3-26" tabindex="-1"></a><span class="co">#&gt;         Covariance  Point     SE       L    U</span></span>
+<span id="cb3-27"><a href="#cb3-27" tabindex="-1"></a><span class="co">#&gt; 1           Target 1.0700 0.0597  0.9570 1.19</span></span>
+<span id="cb3-28"><a href="#cb3-28" tabindex="-1"></a><span class="co">#&gt; 2 Target-Surrogate 0.0347 0.0435 -0.0505 0.12</span></span>
+<span id="cb3-29"><a href="#cb3-29" tabindex="-1"></a><span class="co">#&gt; 3        Surrogate 0.9910 0.0522  0.8930 1.10</span></span></code></pre></div>
 </div>
 <div id="extracting-results" class="section level2">
 <h2>Extracting results</h2>
@@ -440,19 +465,19 @@ covariance tables:</p>
 table, optionally by outcome:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="fu">coef</span>(fit)</span>
 <span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co">#&gt;     Outcome Coefficient      Point         SE          L          U</span></span>
-<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="co">#&gt; 1    Target          x1  1.0112884 0.04084382  0.9312360  1.0913408</span></span>
-<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#&gt; 2    Target          x2  0.9858227 0.04073352  0.9059865  1.0656590</span></span>
-<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#&gt; 3 Surrogate          z1 -1.0174233 0.03709281 -1.0901238 -0.9447227</span></span>
-<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="co">#&gt; 4 Surrogate          z2 -0.9586721 0.03717235 -1.0315285 -0.8858156</span></span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="co">#&gt; 1    Target          x1  1.0112884 0.04084352  0.9312365  1.0913402</span></span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#&gt; 2    Target          x2  0.9858227 0.04073322  0.9059871  1.0656584</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#&gt; 3 Surrogate          z1 -1.0174233 0.03709281 -1.0901239 -0.9447227</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="co">#&gt; 4 Surrogate          z2 -0.9586721 0.03717235 -1.0315286 -0.8858156</span></span>
 <span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a><span class="co">#&gt;               p</span></span>
-<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a><span class="co">#&gt; 1 2.426259e-135</span></span>
-<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a><span class="co">#&gt; 2 2.131980e-129</span></span>
-<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a><span class="co">#&gt; 3 1.232975e-165</span></span>
-<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a><span class="co">#&gt; 4 1.150384e-146</span></span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a><span class="co">#&gt; 1 2.415345e-135</span></span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a><span class="co">#&gt; 2 2.122841e-129</span></span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a><span class="co">#&gt; 3 1.233030e-165</span></span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a><span class="co">#&gt; 4 1.150433e-146</span></span>
 <span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a><span class="fu">coef</span>(fit, <span class="at">type =</span> <span class="st">&quot;Target&quot;</span>)</span>
 <span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a><span class="co">#&gt;   Outcome Coefficient     Point         SE         L        U             p</span></span>
-<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a><span class="co">#&gt; 1  Target          x1 1.0112884 0.04084382 0.9312360 1.091341 2.426259e-135</span></span>
-<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a><span class="co">#&gt; 2  Target          x2 0.9858227 0.04073352 0.9059865 1.065659 2.131980e-129</span></span></code></pre></div>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a><span class="co">#&gt; 1  Target          x1 1.0112884 0.04084352 0.9312365 1.091340 2.415345e-135</span></span>
+<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a><span class="co">#&gt; 2  Target          x2 0.9858227 0.04073322 0.9059871 1.065658 2.122841e-129</span></span></code></pre></div>
 <p><strong>Residuals</strong> — Fitted residuals for the target,
 surrogate, or both:</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">head</span>(<span class="fu">residuals</span>(fit), <span class="dv">5</span>)</span>
@@ -471,12 +496,14 @@ matrix for regression coefficients, or for covariance parameters:</p>
 <div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="co"># Residual covariance of (target, surrogate)</span></span>
 <span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="fu">vcov</span>(fit, <span class="at">type =</span> <span class="st">&quot;Outcome&quot;</span>)</span>
 <span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co">#&gt;               Target  Surrogate</span></span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; Target    1.06786111 0.03465803</span></span>
-<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt; Surrogate 0.03465803 0.99068273</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co">#&gt; Target    1.06784541 0.03465722</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt; Surrogate 0.03465722 0.99068285</span></span>
 <span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co"># Information matrix for regression coefficients (inverse = asymptotic cov of coefs)</span></span>
-<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>info_reg <span class="ot">&lt;-</span> <span class="fu">vcov</span>(fit, <span class="at">type =</span> <span class="st">&quot;Regression&quot;</span>)</span>
-<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="fu">dim</span>(info_reg)</span>
-<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="co">#&gt; [1] 4 4</span></span></code></pre></div>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>info_reg <span class="ot">&lt;-</span> <span class="fu">InformationBNR</span>(fit)</span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="co"># The historical default vcov(fit) also returns regression information.</span></span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a>coef_cov <span class="ot">&lt;-</span> <span class="fu">vcov</span>(fit, <span class="at">inv =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a><span class="fu">dim</span>(info_reg)</span>
+<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a><span class="co">#&gt; [1] 4 4</span></span></code></pre></div>
 </div>
 <div id="hypothesis-testing-testbnr" class="section level2">
 <h2>Hypothesis testing: <code>TestBNR</code></h2>
@@ -484,8 +511,10 @@ matrix for regression coefficients, or for covariance parameters:</p>
 <strong>target</strong> regression coefficients is zero. You specify
 which coefficients are zero under the null with the logical vector
 <code>is_zero</code> (one entry per column of <code>X</code>), and
-choose <code>test = &quot;Wald&quot;</code> or <code>test = &quot;Score&quot;</code>. When
-fitting uses least squares, only the Wald test is available.</p>
+choose <code>test = &quot;Wald&quot;</code> or <code>test = &quot;Score&quot;</code>. Wald
+uses the full fit. Score fits the restricted model by ECME even when the
+full model admits a two-stage fit. Either way, the surrogate model
+retains the full design when <code>Z</code> is omitted.</p>
 <div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="co"># Test that the first target coefficient (intercept) is zero</span></span>
 <span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>test_intercept <span class="ot">&lt;-</span> <span class="fu">TestBNR</span>(</span>
 <span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>  <span class="at">t =</span> Y[, <span class="st">&quot;Target&quot;</span>],</span>
@@ -513,6 +542,14 @@ fitting uses least squares, only the Wald test is available.</p>
 <span id="cb7-25"><a href="#cb7-25" tabindex="-1"></a><span class="co">#&gt;  5.857336e+02  1.000000e+00 2.122841e-129</span></span></code></pre></div>
 <p>The function returns the test statistic, degrees of freedom, and
 p-value.</p>
+<p>Use <code>WaldBNR(fit, is_zero)</code> to test several hypotheses on
+the same fitted model without refitting. For many separate predictors
+with a complete surrogate, <code>ScanBNR(t, s, X, G)</code> tests each
+column of <code>G</code> individually alongside the same fixed
+covariates <code>X</code> in both regressions. Include an intercept in
+<code>X</code> if needed. Predictors must be finite. Group predictors
+with different missingness patterns by their observed rows and subset
+all inputs for each group.</p>
 </div>
 <div id="partitioning-by-missingness-partitiondata" class="section level2">
 <h2>Partitioning by missingness: <code>PartitionData</code></h2>

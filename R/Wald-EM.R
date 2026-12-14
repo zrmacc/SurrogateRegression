@@ -12,10 +12,11 @@
 #' @param Z Surrogate model matrix.
 #' @param is_zero Logical vector, with as many entries as columns in the target model
 #'   matrix, indicating which columns have coefficient zero under the null.
-#' @param init Optional list of initial parameters for fitting the null model,
-#'   with one or more of the components: a0, b0, S0.
+#' @param init Optional list of initial parameters for fitting the full model,
+#'   with one or more of the components: a0, b0, sigma0.
 #' @param maxit Maximum number of parameter updates.
-#' @param eps Minimum acceptable improvement in log likelihood.
+#' @param eps Absolute log likelihood tolerance. Convergence also requires
+#'   a standardized step no larger than the smaller of 1e-5 and sqrt(eps).
 #' @param report Report model fitting progress? Default is FALSE.
 #' @return A numeric vector containing the Wald statistic, the degrees of
 #'   freedom, and a p-value.
@@ -26,65 +27,50 @@ WaldBNEM <- function(
   Z, 
   is_zero, 
   init = NULL, 
-  maxit = 100, 
+  maxit = 1000,
   eps = 1e-8, 
   report = FALSE
 ) {
 
-  # Input checks.
-  CheckInit(init = init)
-  CheckTestSpec(is_zero = is_zero, p = ncol(X))
-  if (is.null(Z)) {Z = X}
+  part <- PartitionData(t, s, X, Z)
+  CheckTestSpec(is_zero, part$Dims$q)
+  wald_em(part, is_zero, init, maxit, eps, report)
+}
 
-  # For Wald test, fit the full model.
-  fit <- FitBNEM(
-    t = t, 
-    s = s, 
-    X = X, 
-    Z = Z, 
-    b0 = init$b0, 
-    a0 = init$a0, 
-    sigma0 = init$sigma0, 
-    maxit = maxit, 
-    eps = eps, 
-    report = report
-  )
+wald_em <- function(part, is_zero, init = NULL, maxit = 1000, eps = 1e-8, report = FALSE) {
+  CheckInit(init)
+  fit <- fit_em(part, 0.05, init$b0, init$a0, init$sigma0, maxit, eps, report,
+                estimates_only = TRUE)
+  wald_estimates(part, fit, is_zero)
+}
 
-  # Extract information.
-  reg_info <- stats::vcov(fit, type = "Regression", inv = FALSE)
-  
-  # Surrogate covariates.
-  q <- ncol(Z)
+wald_estimates <- function(part, fit, is_zero) {
+  precision <- matInv(fit$sigma)
+  # Preserve the fitted model's covariance estimability check even when
+  # omitting the interval tables and residuals.
+  invisible(matInv(CovInfo(part, fit$sigma, precision)))
+  info <- RegInfo(part, fit$sigma, sigma_inv = precision, as_matrix = TRUE)
+  wald_statistic(fit$b, matInv(info), is_zero)
+}
 
-  # Partition regression information into the components zero under the null
-  # ('key0'), and the components unconstrained under the null ('key1').
-  key0 <- c(is_zero, rep(FALSE, q))
-  key1 <- c(!is_zero, rep(TRUE, q))
+#' Wald Test from a Fitted Bivariate Regression
+#'
+#' Reuse a full fit for multiple hypotheses about the target coefficients.
+#' @param fit A fitted \code{bnr} object.
+#' @inheritParams TestBNR
+#' @return A numeric vector with Wald statistic, degrees of freedom and p-value.
+#' @export
+WaldBNR <- function(fit, is_zero) {
+  if (!methods::is(fit, "bnr")) stop("fit must be a bnr object.")
+  beta <- stats::coef(fit, type = "Target")$Point
+  CheckTestSpec(is_zero, length(beta))
+  wald_statistic(beta, stats::vcov(fit, inv = TRUE), is_zero)
+}
 
-  # Partition information.
-  ibb <- reg_info[key0, key0, drop = FALSE]
-  iaa <- reg_info[key1, key1, drop = FALSE]
-  iba <- reg_info[key0, key1, drop = FALSE]
-  
-  # Efficient information.
-  inv_var <- SchurC(Ibb = ibb, Iaa = iaa, Iba = iba)
-
-  # Coefficients of interest.
-  beta_hat <- stats::coef(fit, type = "Target")$Point[is_zero]
-  beta_hat <- matrix(beta_hat, ncol = 1)
-  
-  # Wald statistic.
-  stat_wald <- as.numeric(matQF(X = beta_hat, A = inv_var))
-  
-  # P value.
-  df <- sum(is_zero)
-  pval <- stats::pchisq(q = stat_wald, df = df, lower.tail = FALSE)
-  
-  # Output.
-  out <- c(
-    "Wald" = stat_wald, 
-    "df" = df, 
-    "p" = pval
-  )
-  return(out)
+wald_statistic <- function(beta, V, is_zero) {
+  j <- which(is_zero)
+  beta <- beta[j]
+  V <- V[j, j, drop = FALSE]
+  stat <- drop(crossprod(beta, matInv(V) %*% beta))
+  c(Wald = stat, df = length(j), p = stats::pchisq(stat, length(j), lower.tail = FALSE))
 }

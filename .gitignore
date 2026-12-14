@@ -17,6 +17,7 @@ README.html
 vignettes/*.html
 vignettes/*.R
 vignettes/*.knit.md
+/inst/documentation/Vignette.pdf
 
 # Build and check
 *.o
@@ -26,7 +27,7 @@ src/*.o
 src/*.so
 src/*.dll
 src/symbols.rds
-.Rcheck/
+*.Rcheck/
 
 # OS
 .DS_Store

@@ -15,7 +15,8 @@
 #'   matrix, indicating which columns have coefficient zero under the null.
 #' @param init Optional list of initial parameters for fitting the null model.
 #' @param maxit Maximum number of parameter updates.
-#' @param eps Minimum acceptable improvement in log likelihood.
+#' @param eps Absolute log likelihood tolerance. Convergence also requires
+#'   a standardized step no larger than the smaller of 1e-5 and sqrt(eps).
 #' @param report Report model fitting progress? Default is FALSE.
 #' @return A numeric vector containing the score statistic, the degrees of
 #'   freedom, and a p-value.
@@ -26,145 +27,66 @@ ScoreBNEM <- function(
   Z, 
   is_zero, 
   init = NULL, 
-  maxit = 100, 
+  maxit = 1000,
   eps = 1e-8, 
   report = FALSE
 ) {
   
-  # Input check
-  CheckInit(init = init)
-  p <- ncol(X)
-  CheckTestSpec(is_zero = is_zero, p = p)
+  part <- PartitionData(t, s, X, Z)
+  CheckTestSpec(is_zero, part$Dims$q)
+  score_test(part, is_zero, init, maxit, eps, report)
+}
 
-  # Partition
-  X.test <- X[, is_zero, drop = FALSE]
-  X.null <- X[, !is_zero, drop = FALSE]
-  
-  # Fit null model
-  fit0 <- FitBNEM(
-    t = t, 
-    s = s, 
-    X = X.null, 
-    Z = Z, 
-    b0 = init$b0, 
-    a0 = init$a0, 
-    sigma0 = init$S0, 
-    maxit = maxit, 
-    eps = eps, 
-    report = report
-  )
-  
-  # -----------------------------------
-
-  # Extract covariance.
-  sigma <- stats::vcov(fit0, type = "Outcome", inv = FALSE)
-  sigma_inv <- matInv(sigma)
-  
-  # Extract residuals.
-  t_resid <- matrix(stats::resid(fit0, type = "Target"), ncol = 1)
-  s_resid <- matrix(stats::resid(fit0, type = "Surrogate"), ncol = 1)
-
-  # Partition data.
-  part_data_null <- PartitionData(t = t_resid, s = s_resid, X = X.null, Z = Z)
-  part_data_test <- PartitionData(t = t_resid, s = s_resid, X = X.test, Z = Z)
-  
-  n0 <- part_data_null$Dims$n0
-  n2 <- part_data_null$Dims$n2
-  
-  # -----------------------------------
-
-  # Score statistic.
-  df <- sum(is_zero)
-  score <- array(0, dim = c(df, 1))
-  
-  # Contribution of complete cases.
-  if (n0 > 0) {
-    score <- score + sigma_inv[1, 1] * matIP(
-      part_data_test$Complete$X0, 
-      part_data_test$Complete$t0
-    )
-    score <- score + sigma_inv[1, 2] * matIP(
-      part_data_test$Complete$X0, 
-      part_data_test$Complete$s0
-    )
+score_test <- function(part, is_zero, init = NULL, maxit = 1000, eps = 1e-8, report = FALSE) {
+  CheckInit(init)
+  # Reuse the observed rows and unrestricted surrogate design. Subset
+  # the existing target cross-products to form the null model.
+  ip <- part$IPs
+  A <- ip$X0tX0 + ip$X2tX2
+  if (any(diag(A) <= 0) ||
+      (rcond(A / tcrossprod(sqrt(diag(A)))) < 1e-3 &&
+       qr(rbind(part$Complete$X0, part$SMiss$X2))$rank < nrow(A))) {
+    stop("Target design is rank deficient. The requested test is not estimable.")
   }
-  
-  # Contribution of surrogate missing.
-  if (n2 > 0) {
-    score <- score + matIP(
-      part_data_test$SMiss$X2,
-      part_data_test$SMiss$t2
-    ) / sigma[1, 1]
-  }
-  
-  # -----------------------------------
-
-  # Target information.
-  ibb <- array(0, dim = c(df, df))
-  
-  # Contribution of complete cases.
-  if (n0 > 0) {
-    ibb <- ibb + sigma_inv[1, 1] * matIP(
-      part_data_test$Complete$X0,
-      part_data_test$Complete$X0
-    )
-  }
-  
-  # Contribution of surrogate missing.
-  if (n2 > 0) {
-    ibb <- ibb + matIP(
-      part_data_test$SMiss$X2, 
-      part_data_test$SMiss$X2
-    ) / sigma[1, 1]
+  reduced <- restrict_target(part, !is_zero)
+  null <- fit_em(reduced, 0.05, init$b0, init$a0, init$sigma0, maxit, eps,
+                 report, estimates_only = TRUE)
+  sigma <- null$sigma
+  precision <- matInv(sigma)
+  invisible(matInv(CovInfo(reduced, sigma, precision)))
+  P <- reduced$Complete
+  W <- reduced$SMiss
+  # Evaluate the target score at the null on observed target rows.
+  u <- (P$t0 - P$X0 %*% null$b) * precision[1, 1] +
+       (P$s0 - P$Z0 %*% null$a) * precision[1, 2]
+  score <- crossprod(part$Complete$X0[, is_zero, drop = FALSE], u)
+  if (part$Dims$n2 > 0) {
+    u2 <- (W$t2 - W$X2 %*% null$b) / sigma[1, 1]
+    score <- score + crossprod(part$SMiss$X2[, is_zero, drop = FALSE], u2)
   }
 
-  # -----------------------------------
-  
-  # Surrogate information.
-  iaa <- stats::vcov(fit0, type = "Regression")
-  
-  # -----------------------------------
+  # The tested block of the full inverse is the inverse efficient information.
+  info <- RegInfo(part, sigma, sigma_inv = precision, as_matrix = TRUE)
+  j <- which(is_zero)
+  V <- matInv(info)[j, j, drop = FALSE]
+  stat <- drop(crossprod(score, V %*% score))
+  c(Score = stat, df = length(j), p = stats::pchisq(stat, length(j), lower.tail = FALSE))
+}
 
-  # Cross information.
-  iba <- array(0, dim = c(df, ncol(iaa)))
-  
-  # Contribution of complete cases.
-  if (n0 > 0) {
-    iba <- iba + cbind(
-      sigma_inv[1, 1] * matIP(
-        part_data_test$Complete$X0, 
-        part_data_null$Complete$X0
-      ),
-      sigma_inv[1, 2] * matIP(
-        part_data_test$Complete$X0,
-        part_data_test$Complete$Z0
-      )
-    )
+restrict_target <- function(part, keep) {
+  part$Dims$q <- sum(keep)
+  part$Dims$p <- sum(keep) + part$Dims$r
+  part$Dims$x_names <- part$Dims$x_names[keep]
+  # The restricted fit only consumes observed partitions and returns estimates.
+  part$Orig <- NULL
+  part$Complete$X0 <- part$Complete$X0[, keep, drop = FALSE]
+  part$SMiss$X2 <- part$SMiss$X2[, keep, drop = FALSE]
+  for (k in c("X0tX0", "X2tX2")) {
+    part$IPs[[k]] <- part$IPs[[k]][keep, keep, drop = FALSE]
   }
-  
-  # Contribution of surrogate missing.
-  if (n2 > 0) {
-    iba[1:df, 1:(p - df)] <- iba[1:df, 1:(p - df)] + 
-      matIP(
-        part_data_test$SMiss$X2, 
-        part_data_null$SMiss$X2
-      ) / sigma[1, 1]
+  for (k in c("X0tT0", "X0tS0", "X0tZ0", "X2tT2")) {
+    part$IPs[[k]] <- part$IPs[[k]][keep, , drop = FALSE]
   }
-  score_var <- SchurC(Ibb = ibb, Iaa = iaa, Iba = iba)
-  
-  # -----------------------------------
-
-  # Test statistic.
-  test_stat <- as.numeric(matQF(X = score, A = matInv(score_var)))
-  
-  # P-value.
-  pval <- stats::pchisq(q = test_stat, df = df, lower.tail = FALSE)
-  
-  # Output.
-  out <- c(
-    "Score" = test_stat, 
-    "df" = df, 
-    "p" = pval
-  )
-  return(out)
+  part$shared <- FALSE
+  part
 }

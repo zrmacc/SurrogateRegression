@@ -23,7 +23,7 @@ An object of class 'bnr' with slots containing the estimated
 }
 \description{
 Estimation procedure for bivariate normal regression models in which
-only the target outcome is subject to missingness.
+at most one outcome is subject to missingness after excluding empty rows.
 }
 \details{
 The model matrix is expected in numeric format. Include an intercept if

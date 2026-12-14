@@ -13,109 +13,31 @@
 #' @param sigma0 Initial covariance matrix.
 #' @return List containing initial values of beta, alpha, sigma.
 ParamInit <- function(data_part, b0, a0, sigma0) {
- 
-  # Dimensions.
-  q <- data_part$Dims$q
-  r <- data_part$Dims$r
-  n0 <- data_part$Dims$n0
-  n1 <- data_part$Dims$n1
-  n2 <- data_part$Dims$n2
-  
-  # -----------------------------------
-  
-  # Initialize beta.
-  out <- list()
-  if (is.null(b0)) {
-    A <- array(0, dim = c(q, q))
-    b <- array(0, dim = c(q, 1))
-    
-    # Contribution of complete cases.
-    if (n0 > 0) {
-      X0 <- data_part$Complete$X0
-      t0 <- data_part$Complete$t0
-      A <- A + matIP(X0, X0)
-      b <- b + matIP(X0, t0)
-    }
-    
-    # Contribution of surrogate missingness.
-    if (n2 > 0) {
-      X2 <- data_part$SMiss$X2
-      t2 <- data_part$SMiss$t2
-      A <- A + matIP(X2, X2)
-      b <- b + matIP(X2, t2)
-    }
-    out$b <- solve(A, b)
-    rm(A, b)
-  } else {
-    out$b <- b0
-    rm(b0)
-  }
-  
-  # -----------------------------------
 
-  # Initialize alpha.
-  if (is.null(a0)) {
-    A <- array(0, dim = c(r, r))
-    b <- array(0, dim = c(r, 1))
-    
-    # Contribution of complete cases.
-    if (n0 > 0) {
-      Z0 <- data_part$Complete$Z0
-      s0 <- data_part$Complete$s0
-      A <- A + matIP(Z0, Z0)
-      b <- b + matIP(Z0, s0)
-    }
-    
-    # Contribution of target missingness.
-    if (n1 > 0) {
-      Z1 <- data_part$TMiss$Z1
-      s1 <- data_part$TMiss$s1
-      A <- A + matIP(Z1, Z1)
-      b <- b + matIP(Z1, s1)
-    }
+  check_pairs(data_part)
+  paired <- data_part$Complete
+  ip <- data_part$IPs
+  # Check both observed designs even when starting values are supplied.
+  target <- ols_products(paired$t0, paired$X0, ip$X0tX0 + ip$X2tX2,
+                         ip$X0tT0 + ip$X2tT2, data_part$SMiss$t2, data_part$SMiss$X2)
+  surrogate <- ols_products(paired$s0, paired$Z0, ip$Z0tZ0 + ip$Z1tZ1,
+                            ip$Z0tS0 + ip$Z1tS1, data_part$TMiss$s1, data_part$TMiss$Z1)
+  b <- if (is.null(b0)) as.numeric(target$Beta) else coefficient_vector(b0, data_part$Dims$q, "b0")
+  a <- if (is.null(a0)) as.numeric(surrogate$Beta) else coefficient_vector(a0, data_part$Dims$r, "a0")
 
-    out$a <- solve(A, b)
-    rm(A, b)
-
-  } else {
-
-    out$a <- a0
-    rm(a0)
-
-  }
-  
-  # -----------------------------------
-
-  # Initialize sigma.
   if (is.null(sigma0)) {
-    
-    # Only complete cases can contribute to initiation of sigma.
-    if (n0 > 0) {
-      E0 <- cbind(t0 - MMP(X0, out$b), s0 - MMP(Z0, out$a))
-      out$sigma <- matIP(E0, E0) / n0
-      rm(E0)
-    } else {
-  
-      # If no complete cases are present, initialize to a diagonal matrix.
-      out$sigma <- diag(
-        stats::var(t0 - MMP(X0, out$b)),
-        stats::var(s0 - MMP(Z0, out$a))
-      )
-
+    E <- cbind(paired$t0 - paired$X0 %*% b, paired$s0 - paired$Z0 %*% a)
+    sigma0 <- crossprod(E) / nrow(E)
+    # A small paired subset may have singular residual covariance even
+    # when the marginal fits have positive variance.
+    if (any(diag(sigma0) <= 0) || rcond(sigma0) < .Machine$double.eps) {
+      sigma0 <- diag(c(target$RSS / target$N, surrogate$RSS / surrogate$N))
     }
-  } else {
-
-    out$sigma <- sigma0
-    rm(sigma0)
-
   }
-  
-  # Output.
-  return(out)
+  check_sigma(sigma0, "sigma0")
+  list(b = b, a = a, sigma = unname(sigma0))
 }
 
-
-# -----------------------------------------------------------------------------
 
 #' EM Update
 #' 
@@ -124,51 +46,39 @@ ParamInit <- function(data_part, b0, a0, sigma0) {
 #' @param a0 Initial surrogate regression coefficient.
 #' @param sigma0 Initial covariance matrix.
 #' 
+#' @param loglik0 Optional previous observed log likelihood.
 #' @return List containing updated values for beta 'b', alpha 'a', 'sigma', the
 #'   log likelihood 'loglik', and the change in log likelihood 'delta'.
 UpdateEM <- function(
   data_part,
   b0,
   a0,
-  sigma0
+  sigma0,
+  loglik0 = NULL
 ) {
-  
-  # Initial log likelihood.
-  loglik0 <- ObsLogLik(
-    data_part = data_part,
-    b = b0, 
-    a = a0, 
-    sigma = sigma0
+  if (is.null(loglik0)) loglik0 <- ObsLogLik(data_part, b0, a0, sigma0)
+  out <- RegUpdate(data_part, sigma0)
+  m <- residual_moments(data_part, out$b, out$a, data_part$cache)
+  out$sigma <- covariance_from_moments(data_part$Dims, m, sigma0)
+  check_sigma(out$sigma, "updated covariance")
+  out$loglik <- loglik_from_moments(data_part$Dims, m, out$sigma)
+  out$delta <- out$loglik - loglik0
+
+  # Standardize fitted mean changes on observed rows, not on missing designs.
+  ip <- data_part$IPs
+  dims <- data_part$Dims
+  rms <- function(z, gram, n, v) {
+    sqrt(max(0, drop(crossprod(z, gram %*% z))) / n / v)
+  }
+  scale <- sqrt(diag(sigma0))
+  out$step <- max(
+    rms(out$b - b0, ip$X0tX0 + ip$X2tX2, dims$n0 + dims$n2, sigma0[1, 1]),
+    rms(out$a - a0, ip$Z0tZ0 + ip$Z1tZ1, dims$n0 + dims$n1, sigma0[2, 2]),
+    abs(out$sigma - sigma0) / tcrossprod(scale)
   )
-  
-  # Update regression parameters.
-  out <- RegUpdate(data_part = data_part, sigma = sigma0)
-  
-  # Update covariance matrix.
-  out$sigma <- CovUpdate(
-    data_part = data_part,
-    b0 = b0, 
-    a0 = a0, 
-    b1 = out$b, 
-    a1 = out$a, 
-    sigma0 = sigma0
-  )
-  
-  # Final log likelihood
-  out$loglik <- ObsLogLik(
-    data_part = data_part,
-    b = out$b, 
-    a = out$a, 
-    sigma = out$sigma
-  )
-  
-  # Output
-  out$delta <- (out$loglik - loglik0)
-  return(out)
+  out
 }
 
-
-# -----------------------------------------------------------------------------
 
 #' Update Iteration
 #' 
@@ -176,7 +86,8 @@ UpdateEM <- function(
 #' @param update Function to iterate. Should accept and return a list similar
 #'   parameter values.
 #' @param maxit Maximum number of parameter updates.
-#' @param eps Minimum acceptable improvement in log likelihood.
+#' @param eps Absolute log likelihood tolerance. Convergence also requires
+#'   a standardized step no larger than the smaller of 1e-5 and sqrt(eps).
 #' @param report Report fitting progress?
 IterUpdate <- function(
   theta0,
@@ -186,41 +97,32 @@ IterUpdate <- function(
   report
 ) {
   
-  # Maximization
-  for (i in 1:maxit) {
-    
-    # Update.
+  check_controls(maxit, eps, report)
+  for (i in seq_len(maxit)) {
     theta1 <- update(theta0)
-    
-    # Accept update if log likelihood has increased.
-    if (theta1$delta > 0) {
-      theta0 <- theta1
-      if (report) {
-        cat("Objective increment: ", signif(theta1$delta, digits = 3), "\n")
-      }
+    if (any(!is.finite(c(theta1$loglik, theta1$delta, theta1$step)))) {
+      stop("Non-finite EM update at iteration ", i, ".")
     }
-    
-    # Terminate if increment is below tolerance
-    if (theta1$delta < eps) {
-      break
+    roundoff <- 100 * .Machine$double.eps * max(1, abs(theta1$loglik))
+    if (theta1$delta < -roundoff) {
+      stop("Observed log likelihood decreased at iteration ", i,
+           " (change ", signif(theta1$delta, 5), ").")
     }
+    if (report) cat("Objective increment:", signif(theta1$delta, 3), "\n")
+    if (theta1$delta <= eps && theta1$step <= min(1e-5, sqrt(eps))) {
+      theta1$diagnostics <- list(
+        converged = TRUE, reason = "tolerance", iterations = i,
+        loglik = theta1$loglik, delta = theta1$delta, step = theta1$step
+      )
+      if (report) cat("Converged after", i, "updates.\n")
+      return(theta1)
+    }
+    theta0 <- theta1
   }
-  
-  # Fitting report
-  if (report) {
-    if (i < maxit) {
-      cat(paste0(i - 1, " update(s) performed before tolerance limit.\n\n"))
-    } else {
-      cat(paste0(i, " update(s) performed without reaching tolerance limit.\n\n"))
-    }
-  }
-  
-  # Output.
-  return(theta0)
+  stop("EM did not converge in ", maxit, " updates (likelihood change ",
+       signif(theta1$delta, 4), ", scaled step ", signif(theta1$step, 4),
+       "). Check the model or increase maxit.")
 }
-
-
-# -----------------------------------------------------------------------------
 
 
 #' Fit Bivariate Normal Regression Model via Expectation Maximization.
@@ -243,7 +145,8 @@ IterUpdate <- function(
 #' @param sigma0 Initial covariance matrix.
 #' @param sig Type I error level.
 #' @param maxit Maximum number of parameter updates.
-#' @param eps Minimum acceptable improvement in log likelihood.
+#' @param eps Absolute log likelihood tolerance. Convergence also requires
+#'   a standardized step no larger than the smaller of 1e-5 and sqrt(eps).
 #' @param report Report fitting progress?
 #' @return An object of class 'bnr' with slots containing the estimated
 #'   regression coefficients, the target-surrogate covariance matrix, the
@@ -258,47 +161,34 @@ FitBNEM <- function(
   b0 = NULL, 
   a0 = NULL, 
   sigma0 = NULL,
-  maxit = 100, 
+  maxit = 1000,
   eps = 1e-6, 
   report = TRUE
 ) {
   
-  # Partition data.
-  data_part <- PartitionData(t, s, X, Z)
+  fit_em(partition_data(t, s, X, Z), sig, b0, a0, sigma0, maxit, eps, report)
+}
 
-  # Initialize parameters.
+fit_em <- function(data_part, sig, b0 = NULL, a0 = NULL, sigma0 = NULL,
+                   maxit = 1000, eps = 1e-6, report = TRUE, estimates_only = FALSE) {
   theta0 <- ParamInit(data_part, b0, a0, sigma0)
-  
-  # Update wrapper.
-  Update <- function(theta) {
-    out <- UpdateEM(
-      data_part = data_part,
-      b0 = theta$b,
-      a0 = theta$a,
-      sigma0 = theta$sigma
-    )
-    return(out)
+  data_part$cache <- cache_moments(data_part, theta0)
+  if (!is.null(data_part$cache)) {
+    m <- residual_moments(data_part, theta0$b, theta0$a, data_part$cache)
+    theta0$loglik <- loglik_from_moments(data_part$Dims, m, theta0$sigma)
   }
-
-  # Maximize.
-  theta1 <- IterUpdate(
-    theta0 = theta0,
-    update = Update,
-    maxit = maxit,
-    eps = eps,
-    report = report
-  )
-  
-  # -----------------------------------
-
-  # Output
-  out <- FormatOutput(
-    data_part = data_part,
-    method = "EM",
-    b = theta1$b,
-    a = theta1$a,
-    sigma = theta1$sigma,
-    sig = sig
-  )
-  return(out)
+  update <- function(theta) {
+    UpdateEM(data_part, theta$b, theta$a, theta$sigma, theta$loglik)
+  }
+  fit <- IterUpdate(theta0, update, maxit, eps, report)
+  # Confirm the final objective on the original rows before inference.
+  direct <- ObsLogLik(data_part, fit$b, fit$a, fit$sigma)
+  if (!is.finite(direct) || abs(direct - fit$loglik) > 1e-10 * max(1, abs(direct))) {
+    if (report) cat("Rechecking convergence with rowwise residuals.\n")
+    theta0$loglik <- NULL
+    data_part$cache <- NULL
+    fit <- IterUpdate(theta0, update, maxit, eps, report)
+  }
+  if (estimates_only) return(fit)
+  FormatOutput(data_part, "EM", fit$b, fit$a, fit$sigma, sig, fit$diagnostics)
 }

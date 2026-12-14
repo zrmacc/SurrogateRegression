@@ -8,6 +8,9 @@
 #' @slot Covariance.info Information for covariance parameters.
 #' @slot Covariance.tab Table of covariance parameters.
 #' @slot Method Method used for estimation.
+#' @slot Diagnostics Convergence status, reason and iteration count. For EM,
+#'   includes the observed log likelihood up to a constant,
+#'   its final increment and the standardized step size.
 #' @slot Regression.info Information for regression coefficients.
 #' @slot Regression.tab Table of regression coefficients.
 #' @slot Residuals Outcome residuals.
@@ -19,6 +22,7 @@ setClass(Class = "bnr", representation = representation(
   Covariance.info = "matrix",
   Covariance.tab = "data.frame",
   Method = "character",
+  Diagnostics = "list",
   Regression.info = "matrix",
   Regression.tab = "data.frame",
   Residuals = "matrix"
@@ -144,7 +148,10 @@ residuals.bnr <- function(object, ..., type = NULL) {
 #' @param ... Unused.
 #' @param type Select "Covariance","Outcome",or "Regression". Default is
 #'   "Regression".
-#' @param inv Invert the covariance matrix? Default is FALSE.
+#' @param inv Invert the selected matrix? For historical compatibility,
+#'   the default returns information for regression and covariance parameters.
+#'   Set \code{inv = TRUE} for their estimated sampling covariance matrices.
+#'   For \code{type = "Outcome"}, the default returns the residual covariance.
 #' @export
 vcov.bnr <- function(object, ..., type = "Regression", inv = FALSE) {
   choices <- c("Covariance", "Outcome", "Regression")
@@ -169,4 +176,15 @@ vcov.bnr <- function(object, ..., type = "Regression", inv = FALSE) {
   
   # Output.
   return(out)
+}
+
+
+#' Extract Fisher Information from a Bivariate Regression
+#'
+#' @param object A fitted \code{bnr} object.
+#' @param type Parameter block, either regression or covariance.
+#' @return The information matrix for the selected parameters.
+#' @export
+InformationBNR <- function(object, type = c("Regression", "Covariance")) {
+  stats::vcov(object, type = match.arg(type), inv = FALSE)
 }

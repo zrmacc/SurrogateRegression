@@ -23,7 +23,6 @@ RegUpdate <- function(data_part, sigma) {
 
   # Information matrix for gamma = c(beta, alpha).
   igg <- RegInfo(data_part = data_part, sigma = sigma, sigma_inv = sigma_inv, as_matrix = TRUE)
-  iggi <- matInv(igg)
 
   # Calculate cross products.
   b <- array(0, dim = c(q, 1))
@@ -47,7 +46,9 @@ RegUpdate <- function(data_part, sigma) {
 
   # GLS estimate of gamma.
   g <- c(b, a)
-  gls <- as.numeric(solve(igg, g))
+  scale <- sqrt(diag(igg))
+  R <- chol(igg / tcrossprod(scale))
+  gls <- as.numeric(backsolve(R, forwardsolve(t(R), g / scale))) / scale
 
   # Output.
   out <- list(
